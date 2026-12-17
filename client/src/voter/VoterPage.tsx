@@ -100,7 +100,7 @@ function EnterCode({ initial, error, retry }: { initial: string; error: string; 
       <Thumbprint className="h-24 self-start" />
       <div>
         <h1 className="text-4xl">{APP_NAME}</h1>
-        <p className="mt-2 text-muted">To cast your vote, enter the code your election admin sent you.</p>
+        <p className="mt-2 text-muted">To cast your vote, enter the code the admin sent you.</p>
       </div>
       <form onSubmit={submit} className="space-y-4">
         <label className="block">
