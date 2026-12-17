@@ -1,0 +1,30 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body { @apply bg-page font-sans text-text antialiased; }
+  h1, h2 { font-stretch: 115%; @apply font-bold leading-tight tracking-tight; }
+  :focus-visible { @apply outline outline-[3px] outline-offset-2 outline-ink; }
+}
+
+@layer components {
+  .input { @apply w-full rounded border border-muted bg-white px-3 py-2.5 text-base; }
+  .btn { @apply inline-flex min-h-11 items-center justify-center rounded px-4 py-2 font-semibold disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-main { @apply btn bg-ink text-white hover:bg-ink-dark; }
+  .btn-plain { @apply btn border border-muted bg-white hover:bg-page; }
+  .btn-danger { @apply btn border border-danger bg-white text-danger hover:bg-danger hover:text-white; }
+  .btn-text { @apply min-h-11 px-1 font-semibold text-ink underline decoration-1 underline-offset-4 hover:decoration-2; }
+  .paper { @apply border border-text bg-white; }
+}
+
+/* The print lands slightly large and settles, like a thumb pressed onto paper. */
+.print-mark { animation: press 180ms ease-out; }
+@keyframes press {
+  from { opacity: 0.2; transform: scale(1.25) rotate(-4deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .print-mark { animation: none; }
+}
+
+dialog::backdrop { background: rgb(20 35 26 / 0.55); }

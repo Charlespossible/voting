@@ -1,0 +1,18 @@
+# Render reads this file to set up the site. See "Deploy to Render" in README.md.
+services:
+  - type: web
+    name: voting-system
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: APP_SECRET
+        generateValue: true # created once and kept between deploys
+      - key: DATABASE_URL
+        sync: false # Render asks for this; never commit it
