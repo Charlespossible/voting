@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAction } from '../api';
+import { APP_NAME } from '../lib';
+
+/** The strip naming the app at the top of every voter page. */
+export function AppHeader() {
+  return (
+    <header className="border-b border-rule">
+      <p className="mx-auto max-w-xl px-4 py-3 font-semibold text-ink">{APP_NAME}</p>
+    </header>
+  );
+}
 
 export function ErrorNote({ children }: { children: ReactNode }) {
   if (!children) return null;

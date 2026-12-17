@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Route, Switch } from 'wouter';
 import { api, useAction, useApi } from '../api';
+import { APP_NAME } from '../lib';
 import { ErrorNote, Field } from '../ui/kit';
 import { ElectionList } from './ElectionList';
 import { ElectionPage } from './ElectionPage';
@@ -14,8 +15,8 @@ export function AdminApp() {
 
   return (
     <div className="mx-auto max-w-4xl px-4 pb-20">
-      <header className="flex items-center justify-between border-b border-rule py-3">
-        <Link href="/admin" className="flex min-h-11 items-center font-semibold">Elections</Link>
+      <header className="flex flex-wrap items-center justify-between gap-x-4 border-b border-rule py-3">
+        <Link href="/admin" className="flex min-h-11 items-center font-semibold text-ink">{APP_NAME}</Link>
         <button className="btn-text" onClick={async () => { await api('POST', '/admin/logout'); window.location.reload(); }}>Sign out {me.username}</button>
       </header>
       <Switch>
@@ -36,7 +37,8 @@ function SignIn({ onDone }: { onDone: () => Promise<void> }) {
   };
   return (
     <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-4">
-      <h1 className="mb-6 text-3xl">Election admin</h1>
+      <h1 className="text-3xl">{APP_NAME}</h1>
+      <p className="mb-6 mt-2 text-muted">Sign in to manage elections.</p>
       <form onSubmit={submit} className="space-y-4">
         <Field label="Username"><input className="input" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required /></Field>
         <Field label="Password"><input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required /></Field>

@@ -1,4 +1,4 @@
-# Voting system
+# OCS 99set voting system
 
 A small secret-ballot app for groups electing their executives. The admin sets up the ballot and sends each member a private link. Members vote once from their phone, and results appear to everyone when voting closes.
 

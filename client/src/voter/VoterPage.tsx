@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { VoterView } from '../../../shared/types';
 import { ApiError, api, messageOf } from '../api';
-import { formatTime } from '../lib';
-import { ErrorNote } from '../ui/kit';
+import { APP_NAME, formatTime } from '../lib';
+import { AppHeader, ErrorNote } from '../ui/kit';
 import { ResultsView } from '../ui/ResultsView';
 import { Thumbprint } from '../ui/Thumbprint';
 import { Ballot } from './Ballot';
@@ -76,11 +76,14 @@ export function VoterPage() {
 
 function Page({ title, intro, children }: { title?: string; intro?: string; children: ReactNode }) {
   return (
-    <main className="mx-auto max-w-xl space-y-5 px-4 py-10">
-      {title && <h1 className="text-3xl">{title}</h1>}
-      {intro && <p className="text-muted">{intro}</p>}
-      {children}
-    </main>
+    <>
+      <AppHeader />
+      <main className="mx-auto max-w-xl space-y-5 px-4 py-10">
+        {title && <h1 className="text-3xl">{title}</h1>}
+        {intro && <p className="text-muted">{intro}</p>}
+        {children}
+      </main>
+    </>
   );
 }
 
@@ -96,8 +99,8 @@ function EnterCode({ initial, error, retry }: { initial: string; error: string; 
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-6 px-4 py-10">
       <Thumbprint className="h-24 self-start" />
       <div>
-        <h1 className="text-4xl">Cast your vote</h1>
-        <p className="mt-2 text-muted">Enter the code your election admin sent you.</p>
+        <h1 className="text-4xl">{APP_NAME}</h1>
+        <p className="mt-2 text-muted">To cast your vote, enter the code your election admin sent you.</p>
       </div>
       <form onSubmit={submit} className="space-y-4">
         <label className="block">

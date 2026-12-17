@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Choice, Position, VoterView } from '../../../shared/types';
 import { api, useAction } from '../api';
 import { formatTime } from '../lib';
-import { ErrorNote, Photo } from '../ui/kit';
+import { AppHeader, ErrorNote, Photo } from '../ui/kit';
 import { Thumbprint } from '../ui/Thumbprint';
 
 type Choices = Record<number, Choice>;
@@ -48,35 +48,39 @@ export function Ballot({ view, code, onCast, onStale }: {
 
   if (reviewing) {
     return (
-      <main className="mx-auto max-w-xl space-y-5 px-4 py-10">
-        <h1 className="text-3xl">Check your ballot</h1>
-        <p>Once you cast it, your ballot cannot be changed or withdrawn.</p>
-        <dl className="paper divide-y divide-rule">
-          {positions.map((p) => (
-            <div key={p.id} className="flex items-center gap-4 px-4 py-3">
-              <div className="flex-1">
-                <dt className="text-muted">{p.title}</dt>
-                <dd className="text-lg font-semibold">{optionsFor(p).find((o) => same(choices[p.id], o.choice))?.label}</dd>
+      <>
+        <AppHeader />
+        <main className="mx-auto max-w-xl space-y-5 px-4 py-10">
+          <h1 className="text-3xl">Check your ballot</h1>
+          <p>Once you cast it, your ballot cannot be changed or withdrawn.</p>
+          <dl className="paper divide-y divide-rule">
+            {positions.map((p) => (
+              <div key={p.id} className="flex items-center gap-4 px-4 py-3">
+                <div className="flex-1">
+                  <dt className="text-muted">{p.title}</dt>
+                  <dd className="text-lg font-semibold">{optionsFor(p).find((o) => same(choices[p.id], o.choice))?.label}</dd>
+                </div>
+                <Thumbprint className="h-11" />
               </div>
-              <Thumbprint className="h-11" />
-            </div>
-          ))}
-        </dl>
-        {error && (
-          <ErrorNote>
-            {error} <button type="button" className="underline" onClick={onStale}>Check my ballot status</button>
-          </ErrorNote>
-        )}
-        <div className="flex flex-col gap-3 sm:flex-row-reverse">
-          <button className="btn-main flex-1 py-3 text-lg" disabled={busy} onClick={cast}>{busy ? 'Casting…' : 'Cast my ballot'}</button>
-          <button className="btn-plain flex-1 py-3" disabled={busy} onClick={() => setReviewing(false)}>Change my choices</button>
-        </div>
-      </main>
+            ))}
+          </dl>
+          {error && (
+            <ErrorNote>
+              {error} <button type="button" className="underline" onClick={onStale}>Check my ballot status</button>
+            </ErrorNote>
+          )}
+          <div className="flex flex-col gap-3 sm:flex-row-reverse">
+            <button className="btn-main flex-1 py-3 text-lg" disabled={busy} onClick={cast}>{busy ? 'Casting…' : 'Cast my ballot'}</button>
+            <button className="btn-plain flex-1 py-3" disabled={busy} onClick={() => setReviewing(false)}>Change my choices</button>
+          </div>
+        </main>
+      </>
     );
   }
 
   return (
     <>
+      <AppHeader />
       <main className="mx-auto max-w-xl px-4 pb-32 pt-10">
         <h1 className="text-3xl">{view.election.title}</h1>
         <p className="mt-2 text-muted">

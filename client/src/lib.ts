@@ -1,5 +1,7 @@
 import type { ElectionSummary, Phase } from '../../shared/types';
 
+export const APP_NAME = 'OCS 99set voting system';
+
 export const formatTime = (iso: string) =>
   new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
 
