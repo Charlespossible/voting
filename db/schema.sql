@@ -41,6 +41,10 @@ CREATE TABLE IF NOT EXISTS voters (
   code_hash   TEXT    UNIQUE,
   has_voted   BOOLEAN NOT NULL DEFAULT FALSE
 );
+-- The code itself, encrypted with APP_SECRET so every admin can send it. Erased
+-- when the member votes. sent_by is the admin who last sent the current code.
+ALTER TABLE voters ADD COLUMN IF NOT EXISTS code_encrypted TEXT;
+ALTER TABLE voters ADD COLUMN IF NOT EXISTS sent_by TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS voters_one_entry ON voters (election_id, lower(name), phone);
 
 -- Running totals, not individual votes. Postgres stamps every row with the

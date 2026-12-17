@@ -28,18 +28,16 @@ export interface Voter {
   name: string;
   phone: string;
   hasCode: boolean;
+  /** Null once used, once voting closes, or if it cannot be shown. */
+  code: string | null;
+  /** The admin who last sent the current code. */
+  sentBy: string | null;
   hasVoted: boolean;
 }
 
 export interface ElectionDetail extends ElectionSummary {
   positions: Position[];
   voterList: Voter[];
-}
-
-/** A code in plain text. Only ever returned at the moment it is created. */
-export interface IssuedCode {
-  voterId: number;
-  code: string;
 }
 
 export interface AuditEntry {

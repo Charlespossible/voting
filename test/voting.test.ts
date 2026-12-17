@@ -41,8 +41,9 @@ async function makeElection(names: string[], opensIn = -hour) {
   for (const name of ['Ada', 'Bola']) await ok('POST', `${e}/positions/${president.id}/candidates`, { name });
   await ok('POST', `${e}/positions/${secretary.id}/candidates`, { name: 'Chidi' });
   await ok('POST', `${e}/voters`, { members: names.map((name) => ({ name })) });
-  const codes: string[] = (await ok('POST', `${e}/codes`)).map((c: any) => c.code);
+  await ok('POST', `${e}/codes`);
   detail = await ok('GET', e);
+  const codes: string[] = detail.voterList.map((v: any) => v.code);
   const [ada, bola] = detail.positions[0].candidates;
   const [chidi] = detail.positions[1].candidates;
   const ballot = (pres: any, sec: 'for' | 'against' | 'abstain') => [
@@ -153,7 +154,9 @@ test('reissuing replaces the old code, is logged, and is refused after voting', 
   const x = await makeElection(['Voter']);
   await ok('POST', `${x.e}/lock`);
   const reissue = `${x.e}/voters/${x.detail.voterList[0].id}/reissue`;
-  const { code } = await ok('POST', reissue);
+  await ok('POST', reissue);
+  const { code } = (await ok('GET', x.e)).voterList[0];
+  assert.notEqual(code, x.codes[0]);
   assert.equal((await call('POST', '/vote/open', { code: x.codes[0] })).status, 404);
   await ok('POST', '/vote/cast', { code, choices: x.ballot(null, 'abstain') });
   assert.equal((await call('POST', reissue)).status, 409);
@@ -197,4 +200,36 @@ test('a ballot that arrives while voting is being closed is either counted or re
   const accepted = (await Promise.all(casts)).filter((r) => r.status === 200).length;
   assert.equal(first.positions[0].candidates[0].votes, accepted);
   assert.deepEqual(await ok('GET', `${x.e}/results`), first);
+});
+
+test('every admin can create, see, send and replace codes', async () => {
+  const first = cookie;
+  const { hashPassword } = await import('../server/security');
+  await db.run('INSERT INTO admins (username, password_hash) VALUES ($1, $2)', ['second', await hashPassword('battery staple')]);
+  const login = await call('POST', '/admin/login', { username: 'Second', password: 'battery staple' });
+  const second = login.headers.get('set-cookie')!.split(';')[0];
+  const member = async () => (await ok('GET', x.e)).voterList[0];
+
+  const x = await makeElection(['Voter']);
+  const sent = `${x.e}/voters/${x.detail.voterList[0].id}/sent`;
+  cookie = second;
+  assert.equal((await member()).code, x.codes[0], 'the other admin sees the same code');
+  await ok('POST', sent, { code: x.codes[0] });
+  cookie = first;
+  assert.equal((await member()).sentBy, 'second');
+
+  await ok('POST', `${x.e}/lock`);
+  cookie = second;
+  await ok('POST', `${x.e}/voters/${x.detail.voterList[0].id}/reissue`);
+  await ok('POST', sent, { code: x.codes[0] });
+  cookie = first;
+  const { code, sentBy } = await member();
+  assert.equal(sentBy, null, 'sending a replaced code does not count');
+
+  const stored = () => db.rows<{ c: string | null }>('SELECT code_encrypted AS c FROM voters WHERE election_id = $1', [x.id]);
+  assert.ok(!Buffer.from((await stored())[0].c!, 'base64').toString('latin1').includes(code), 'stored encrypted');
+  await ok('POST', '/vote/cast', { code, choices: x.ballot(x.ada, 'for') });
+  assert.equal((await stored())[0].c, null, 'erased after voting');
+  assert.equal((await member()).code, null);
+  assert.equal((await ok('POST', '/vote/open', { code })).hasVoted, true, 'the link still opens the results later');
 });

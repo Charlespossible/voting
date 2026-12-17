@@ -24,6 +24,15 @@ export async function createTables() {
   await client.end();
 }
 
+export function explainDbError(err: Error & { code?: string }) {
+  const where = 'host' in config.db ? `${config.db.host}:${config.db.port}` : 'the DATABASE_URL address';
+  const hints: Record<string, string> = {
+    ECONNREFUSED: `Nothing is answering at ${where}. Start PostgreSQL, or correct the database settings in .env.`,
+    '28P01': 'PostgreSQL refused the login. Check the database username and password in .env.',
+  };
+  return hints[/password must be/.test(err.message) ? '28P01' : err.code ?? ''] ?? (err.message || err.code);
+}
+
 async function main() {
   const envFile = path.join(root, '.env');
   if (!fs.existsSync(envFile)) {
@@ -38,12 +47,7 @@ async function main() {
 
 if (require.main === module) {
   main().catch((err) => {
-    const where = 'host' in config.db ? `${config.db.host}:${config.db.port}` : 'the DATABASE_URL address';
-    const hints: Record<string, string> = {
-      ECONNREFUSED: `Nothing is answering at ${where}. Start PostgreSQL, or correct DB_HOST and DB_PORT in .env.`,
-      '28P01': 'PostgreSQL refused the login. Check DB_USER and DB_PASSWORD in .env.',
-    };
-    console.error(`Setup failed: ${hints[/password must be/.test(err.message) ? '28P01' : err.code] ?? (err.message || err.code)}`);
+    console.error(`Setup failed: ${explainDbError(err)}`);
     process.exit(1);
   });
 }

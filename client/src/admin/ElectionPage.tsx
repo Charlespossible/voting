@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useLocation } from 'wouter';
 import type { AuditEntry, ElectionDetail, Results } from '../../../shared/types';
 import { api, useAction, useApi } from '../api';
@@ -14,18 +14,8 @@ type Tab = keyof typeof tabs;
 
 export function ElectionPage({ id }: { id: number }) {
   const path = `/admin/elections/${id}`;
-  const { data: election, error, reload } = useApi<ElectionDetail>(path, (e) => (e.phase === 'scheduled' || e.phase === 'open' ? 10_000 : null));
+  const { data: election, error, reload } = useApi<ElectionDetail>(path, (e) => (e.phase === 'closed' ? null : 10_000));
   const [chosenTab, setTab] = useState<Tab | null>(null);
-  // Kept here so codes survive switching tabs. They are gone after a page reload.
-  const [codes, setCodes] = useState<Record<number, string>>({});
-
-  const unsaved = Object.keys(codes).length > 0;
-  useEffect(() => {
-    if (!unsaved) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [unsaved]);
 
   if (!election) return <main className="pt-8"><ErrorNote>{error?.message}</ErrorNote></main>;
   const tab = chosenTab ?? (election.phase === 'closed' ? 'results' : election.phase === 'open' ? 'members' : 'ballot');
@@ -48,7 +38,7 @@ export function ElectionPage({ id }: { id: number }) {
       </nav>
 
       {tab === 'ballot' && <BallotTab election={election} path={path} reload={reload} />}
-      {tab === 'members' && <MembersTab election={election} path={path} reload={reload} codes={codes} addCodes={(more) => setCodes((old) => ({ ...old, ...more }))} />}
+      {tab === 'members' && <MembersTab election={election} path={path} reload={reload} />}
       {tab === 'results' && (election.phase === 'closed'
         ? <ResultsTab path={path} />
         : <p className="text-muted">Results are hidden from everyone, including you, until voting closes.</p>)}

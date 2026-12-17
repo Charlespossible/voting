@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { config } from './config';
 
@@ -43,7 +43,8 @@ export function readSession(token: string) {
 }
 
 /* Voting codes: 8 characters, about a trillion combinations. No 0/O or 1/I/L
-   because people read them aloud. Only the HMAC is stored. */
+   because people read them aloud. Voters are looked up by the code's HMAC. The
+   code is also kept encrypted until it is used, so any admin can send it. */
 
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
@@ -54,4 +55,25 @@ export function createCode() {
 
 export function hashCode(code: string) {
   return hmac('code', code.toUpperCase().replace(/[^A-Z0-9]/g, ''));
+}
+
+const codeKey = () => createHash('sha256').update(`code-encryption:${config.secret}`).digest();
+
+export function encryptCode(code: string) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', codeKey(), iv);
+  const body = Buffer.concat([cipher.update(code, 'utf8'), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64');
+}
+
+/** Null if it was encrypted with a different APP_SECRET, where the code would not work anyway. */
+export function decryptCode(stored: string): string | null {
+  try {
+    const data = Buffer.from(stored, 'base64');
+    const decipher = createDecipheriv('aes-256-gcm', codeKey(), data.subarray(0, 12), { authTagLength: 16 });
+    decipher.setAuthTag(data.subarray(12, 28));
+    return decipher.update(data.subarray(28), undefined, 'utf8') + decipher.final('utf8');
+  } catch {
+    return null;
+  }
 }

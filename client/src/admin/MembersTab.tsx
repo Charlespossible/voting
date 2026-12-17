@@ -1,37 +1,29 @@
 import { useState, type FormEvent } from 'react';
-import type { ElectionDetail, IssuedCode, Voter } from '../../../shared/types';
+import type { ElectionDetail, Voter } from '../../../shared/types';
 import { api, useAction } from '../api';
 import { parseMembers, people, voteLink, whatsappLink } from '../lib';
 import { ConfirmButton, ErrorNote, Field } from '../ui/kit';
 
-type Codes = Record<number, string>;
-
-export function MembersTab({ election, path, reload, codes, addCodes }: {
-  election: ElectionDetail; path: string; reload: () => Promise<void>; codes: Codes; addCodes: (codes: Codes) => void;
-}) {
+export function MembersTab({ election, path, reload }: { election: ElectionDetail; path: string; reload: () => Promise<void> }) {
   const draft = election.phase === 'draft';
-  const [sent, setSent] = useState<Set<number>>(new Set());
-  const [copied, setCopied] = useState(0);
+  const [copied, setCopied] = useState('');
   const { busy, error, act } = useAction();
   const withoutCodes = election.voterList.filter((v) => !v.hasCode).length;
-  const visible = election.phase === 'closed' ? [] : election.voterList.filter((v) => codes[v.id] && !v.hasVoted);
+  const ready = election.voterList.flatMap((v) => (v.code ? [{ ...v, code: v.code }] : []));
+  const unsent = ready.filter((v) => !v.sentBy).length;
 
-  const keep = (issued: IssuedCode[]) => addCodes(Object.fromEntries(issued.map((i) => [i.voterId, i.code])));
-  const createCodes = () => act(async () => { keep(await api<IssuedCode[]>('POST', `${path}/codes`)); await reload(); });
-  const reissue = async (v: Voter) => {
-    keep([await api<IssuedCode>('POST', `${path}/voters/${v.id}/reissue`)]);
-    setSent((old) => new Set([...old].filter((x) => x !== v.id)));
-    await reload();
-  };
-  const copy = (v: Voter) => act(async () => {
-    await navigator.clipboard.writeText(voteLink(codes[v.id])).catch(() => { throw new Error(`Could not copy. The link is ${voteLink(codes[v.id])}`); });
-    setCopied(v.id);
+  const createCodes = () => act(async () => { await api('POST', `${path}/codes`); await reload(); });
+  const reissue = async (v: Voter) => { await api('POST', `${path}/voters/${v.id}/reissue`); await reload(); };
+  const markSent = (v: Voter) => act(async () => { await api('POST', `${path}/voters/${v.id}/sent`, { code: v.code }); await reload(); });
+  const copy = (code: string) => act(async () => {
+    await navigator.clipboard.writeText(voteLink(code)).catch(() => { throw new Error(`Could not copy. The link is ${voteLink(code)}`); });
+    setCopied(code);
   });
 
   const download = () => {
     // Names that start with = + - or @ would run as formulas in Excel.
     const cell = (s: string) => `"${(/^[=+\-@\t]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
-    const csv = [['Name', 'Phone', 'Code', 'Link'], ...visible.map((v) => [v.name, v.phone, codes[v.id], voteLink(codes[v.id])])]
+    const csv = [['Name', 'Phone', 'Code', 'Link'], ...ready.map((v) => [v.name, v.phone, v.code, voteLink(v.code)])]
       .map((r) => r.map(cell).join(',')).join('\r\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv' }));
@@ -51,36 +43,37 @@ export function MembersTab({ election, path, reload, codes, addCodes }: {
           <button className="btn-main" onClick={createCodes} disabled={busy}>Create codes</button>
         </div>
       )}
-      {visible.length > 0 && (
+      {ready.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-l-4 border-ink bg-white p-4">
-          <p className="max-w-prose"><strong>Send these before you leave this page.</strong> Codes are not stored, so they cannot be shown again. Replacing one gives that member a new link and cancels the old one.</p>
+          <p className="max-w-prose"><strong>{unsent ? `${unsent} of ${people(ready.length, 'code')} not sent yet.` : 'Every code has been sent.'}</strong> All admins can see and send these until the member votes or voting closes.</p>
           <button className="btn-plain" onClick={download}>Download as CSV</button>
         </div>
       )}
-      {visible.length > 0 && ['localhost', '127.0.0.1'].includes(window.location.hostname) && (
+      {ready.length > 0 && ['localhost', '127.0.0.1'].includes(window.location.hostname) && (
         <p className="text-sm text-muted">You are on localhost, so these links only open on this computer. Create the real codes on your live site.</p>
       )}
 
       {election.voterList.length > 0 && (
         <ul className="divide-y divide-rule border-y border-rule">
           {election.voterList.map((v) => {
-            const code = visible.includes(v) ? codes[v.id] : undefined;
+            const { code } = v;
+            const status = v.hasVoted ? 'Voted' : !v.hasCode ? 'No code yet' : v.sentBy ? `Sent by ${v.sentBy}` : code ? 'Not sent' : 'Code cannot be shown. Replace it to send a new one.';
             return (
               <li key={v.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
                 <span>
                   <span className="block font-semibold">{v.name}</span>
                   <span className="flex flex-wrap items-baseline gap-x-2">
-                    <span className="text-sm text-muted empty:hidden">{[v.phone && `+${v.phone}`, v.hasVoted ? 'Voted' : !v.hasCode ? 'No code yet' : code ? '' : 'Code created'].filter(Boolean).join(', ')}</span>
+                    <span className="text-sm text-muted empty:hidden">{[v.phone && `+${v.phone}`, election.phase === 'closed' && !v.hasVoted ? 'Did not vote' : status].filter(Boolean).join(', ')}</span>
                     {code && <span className="font-semibold tracking-wide">{code}</span>}
                   </span>
                 </span>
                 <span className="flex flex-wrap items-center gap-x-4">
                   {code && <>
-                    <a className={sent.has(v.id) ? 'btn-plain' : 'btn-main'} href={whatsappLink(v, code, election)} target="_blank" rel="noreferrer"
-                      aria-label={`Send ${v.name} their link on WhatsApp`} onClick={() => setSent(new Set(sent).add(v.id))}>
-                      {sent.has(v.id) ? 'Send again' : 'Send on WhatsApp'}
+                    <a className={v.sentBy ? 'btn-plain' : 'btn-main'} href={whatsappLink(v, code, election)} target="_blank" rel="noreferrer"
+                      aria-label={`Send ${v.name} their link on WhatsApp`} onClick={() => markSent(v)}>
+                      {v.sentBy ? 'Send again' : 'Send on WhatsApp'}
                     </a>
-                    <button className="btn-text" aria-label={`Copy link for ${v.name}`} onClick={() => copy(v)}>{copied === v.id ? 'Copied' : 'Copy link'}</button>
+                    <button className="btn-text" aria-label={`Copy link for ${v.name}`} onClick={() => copy(code)}>{copied === code ? 'Copied' : 'Copy link'}</button>
                   </>}
                   {v.hasCode && !v.hasVoted && election.phase !== 'closed' && (
                     <ConfirmButton label="Replace code" ariaLabel={`Replace code for ${v.name}`} title={`Replace ${v.name}’s code?`} className="btn-text" action={() => reissue(v)}>

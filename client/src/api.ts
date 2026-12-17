@@ -43,8 +43,11 @@ export function useApi<T>(path: string, refreshEvery?: (data: T) => number | nul
   const wait = data && refreshEvery ? refreshEvery(data) : null;
   useEffect(() => {
     if (!wait) return;
-    const timer = setInterval(reload, wait);
-    return () => clearInterval(timer);
+    // Pause while the tab is in the background, then catch up on return.
+    const refresh = () => { if (!document.hidden) void reload(); };
+    const timer = setInterval(refresh, wait);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
   }, [wait, reload]);
 
   return { data, error, reload };

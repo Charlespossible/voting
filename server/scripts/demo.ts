@@ -1,7 +1,7 @@
 // Loads two demo elections with known codes, so the voter screens can be tried.
 // Running it again resets them. Real elections are not touched.
 import { pool, rows, run, transaction, type Db } from '../db';
-import { hashCode } from '../security';
+import { encryptCode, hashCode } from '../security';
 import { requireSecret } from '../config';
 
 const OPEN = 'Demo election';
@@ -44,8 +44,8 @@ async function addElection(db: Db, title: string, codes: string[], closed: boole
 
   // In the closed election, four of the five members voted.
   for (const [i, name] of names.entries()) {
-    await run('INSERT INTO voters (election_id, name, code_hash, has_voted) VALUES ($1, $2, $3, $4)',
-      [id, name, codes[i] ? hashCode(codes[i]) : null, closed && i < 4], db);
+    await run('INSERT INTO voters (election_id, name, code_hash, code_encrypted, has_voted) VALUES ($1, $2, $3, $4, $5)',
+      [id, name, codes[i] ? hashCode(codes[i]) : null, codes[i] && !closed ? encryptCode(codes[i]) : null, closed && i < 4], db);
   }
 }
 

@@ -32,7 +32,7 @@ Run `npm run admin -- <username>` again to reset a password. `npm test` runs the
 
 1. Create the election and add positions and candidates. A position with one candidate becomes a Yes/No vote.
 2. Paste in the members, one per line: `Amina Bello, 0803 000 0000`.
-3. Create codes and send the links. Codes are shown once, so send them or download the CSV before leaving the page. Delete the CSV afterwards: anyone holding it can vote for the people in it.
+3. Create codes and send the links. Every admin sees the same codes and who has sent each one, until the member votes or voting closes. If you download the CSV, delete it afterwards: anyone holding it can vote for the people in it.
 4. Lock the ballot. Voting opens and closes by itself at the times you set.
 
 Create the real codes on the live site, because links use the address you are visiting.
@@ -72,11 +72,11 @@ Do not change `APP_SECRET` once codes are out. It would invalidate all of them.
 - **Secret ballot.** Individual ballots are never stored. Each one is added to running totals in the `tallies` table, and every total in the election is rewritten each time, so Postgres's internal row stamps do not show which options were chosen.
 - **Checked totals.** Results are only shown if the votes for every position add up to the number of people who voted.
 - **Hidden results.** The server refuses to count until voting closes, for the admin too.
-- **Codes are not stored.** The database holds only a keyed hash of each one.
+- **Codes are stored encrypted.** Reading one needs both the database and `APP_SECRET`, or an admin login. It is erased once the member votes.
 - **Locked ballot.** Positions, candidates and members cannot change once voting opens. Admin actions are listed under Activity.
 
 ### What it cannot protect against
 
-- **The person sending codes** sees them, and could vote as someone else. A member who finds their code already used should speak up at once. The number of codes replaced after locking is shown with the results.
+- **Any admin** can see unused codes, and could vote as someone else without leaving a trace. A member who finds their code already used should speak up at once. The number of codes replaced after locking is shown with the results.
 - **Anyone with direct access to the server or database** could alter the totals, or work out who voted how by watching them change during voting or reading Postgres's write-ahead log.
 - **Very small or unanimous votes** can reveal choices by themselves. If everyone picked the same person, everyone knows how everyone voted.

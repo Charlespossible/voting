@@ -1,11 +1,11 @@
 import { Router, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import type { AuditEntry, ElectionDetail, IssuedCode, Voter } from '../shared/types';
+import type { AuditEntry, ElectionDetail, Voter } from '../shared/types';
 import { rows, run, transaction, type Db } from './db';
 import { audit, editDraft, getElection, getPositions, getResults, listElections, lockPhase } from './elections';
 import { AppError } from './errors';
-import { SESSION_HOURS, checkPassword, createCode, createSession, hashCode, hashPassword, readSession } from './security';
+import { SESSION_HOURS, checkPassword, createCode, createSession, decryptCode, encryptCode, hashCode, hashPassword, readSession } from './security';
 
 const COOKIE = 'admin_session';
 interface AdminRow { id: number; username: string; password_hash: string }
@@ -74,13 +74,17 @@ adminRouter.post('/elections', async (req, res) => {
 
 adminRouter.get('/elections/:id', async (req, res) => {
   const electionId = id(req);
-  const voterList = await rows<Voter>(
-    `SELECT id, name, phone, code_hash IS NOT NULL AS "hasCode", has_voted AS "hasVoted"
+  const election = await getElection(electionId);
+  const voterList = await rows<Voter & { encrypted: string | null }>(
+    `SELECT id, name, phone, code_hash IS NOT NULL AS "hasCode", has_voted AS "hasVoted",
+       code_encrypted AS encrypted, sent_by AS "sentBy"
      FROM voters WHERE election_id = $1 ORDER BY lower(name), id`, [electionId]);
   const detail: ElectionDetail = {
-    ...(await getElection(electionId)),
+    ...election,
     positions: await getPositions(electionId),
-    voterList,
+    voterList: voterList.map(({ encrypted, ...v }) => ({
+      ...v, code: encrypted && !v.hasVoted && election.phase !== 'closed' ? decryptCode(encrypted) : null,
+    })),
   };
   res.json(detail);
 });
@@ -257,37 +261,44 @@ adminRouter.delete('/elections/:id/voters/:voterId', async (req, res) => {
   res.json({});
 });
 
-async function setCode(db: Db, voterId: number): Promise<IssuedCode> {
+async function setCode(db: Db, voterId: number) {
   const code = createCode();
-  await run('UPDATE voters SET code_hash = $1 WHERE id = $2', [hashCode(code), voterId], db);
-  return { voterId, code };
+  await run('UPDATE voters SET code_hash = $1, code_encrypted = $2, sent_by = NULL WHERE id = $3',
+    [hashCode(code), encryptCode(code), voterId], db);
 }
 
 /** Create codes for every member who does not have one yet. */
 adminRouter.post('/elections/:id/codes', async (req, res) => {
   const electionId = id(req);
-  const issued = await editDraft(electionId, async (db) => {
+  const created = await editDraft(electionId, async (db) => {
     const waiting = await rows<{ id: number }>('SELECT id FROM voters WHERE election_id = $1 AND code_hash IS NULL', [electionId], db);
-    const codes: IssuedCode[] = [];
-    for (const voter of waiting) codes.push(await setCode(db, voter.id));
-    if (codes.length) await audit(adminName(res), electionId, 'Codes created', `for ${codes.length} members`, db);
-    return codes;
+    for (const voter of waiting) await setCode(db, voter.id);
+    if (waiting.length) await audit(adminName(res), electionId, 'Codes created', `for ${waiting.length} members`, db);
+    return waiting.length;
   });
-  res.json(issued);
+  res.json({ created });
 });
 
 /** Replace one member's code. The old one stops working immediately. */
 adminRouter.post('/elections/:id/voters/:voterId/reissue', async (req, res) => {
-  let issued: IssuedCode | undefined;
   await changePhase(req, ['draft', 'scheduled', 'open'], 'Voting has closed.', async (db, electionId) => {
     const [voter] = await rows<{ id: number; name: string; has_voted: boolean }>(
       'SELECT id, name, has_voted FROM voters WHERE id = $1 AND election_id = $2', [id(req, 'voterId'), electionId], db);
     if (!voter) throw new AppError(404, 'That member is not on this list.');
     if (voter.has_voted) throw new AppError(409, `${voter.name} has already voted, so a new code cannot be created.`);
-    issued = await setCode(db, voter.id);
+    await setCode(db, voter.id);
     await audit(adminName(res), electionId, 'Code reissued', `for ${voter.name}`, db);
   });
-  res.json(issued);
+  res.json({});
+});
+
+/** Note who sent a code, so two admins do not both message the same member. */
+adminRouter.post('/elections/:id/voters/:voterId/sent', async (req, res) => {
+  const { code } = z.object({ code: z.string().max(40) }).parse(req.body);
+  // Matching the code means a link that was just replaced is not marked as sent.
+  await run('UPDATE voters SET sent_by = $1 WHERE id = $2 AND election_id = $3 AND code_hash = $4',
+    [adminName(res), id(req, 'voterId'), id(req), hashCode(code)]);
+  res.json({});
 });
 
 /* Results and activity */

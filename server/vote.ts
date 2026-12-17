@@ -81,7 +81,7 @@ voteRouter.post('/cast', async (req, res) => {
     // Only one request can ever flip has_voted to true. Checking the code
     // again stops one that was reissued a moment ago.
     const claimed = await run(
-      'UPDATE voters SET has_voted = TRUE WHERE id = $1 AND NOT has_voted AND code_hash = $2', [voter.id, hashCode(code)], db);
+      'UPDATE voters SET has_voted = TRUE, code_encrypted = NULL WHERE id = $1 AND NOT has_voted AND code_hash = $2', [voter.id, hashCode(code)], db);
     if (claimed !== 1) throw new AppError(409, 'This code has already been used to vote.');
     // Rewrites every total in the election, adding 0 to the options not chosen.
     // Touching only the chosen ones would show which they were (see schema.sql).
