@@ -72,6 +72,8 @@ export interface Results {
   voted: number;
   /** Codes replaced after the ballot was locked. Shown for transparency. */
   codesReissued: number;
+  /** Members added after the ballot was locked. Shown for transparency. */
+  membersAdded: number;
   positions: PositionResult[];
 }
 

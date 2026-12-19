@@ -36,7 +36,7 @@ export async function lockPhase(db: Db, id: number): Promise<Phase> {
 export function editDraft<T>(id: number, work: (db: Db) => Promise<T>): Promise<T> {
   return transaction(async (db) => {
     if ((await lockPhase(db, id)) !== 'draft') {
-      throw new AppError(409, 'The ballot and member list are locked, so they can no longer be changed.');
+      throw new AppError(409, 'The ballot is locked, so this can no longer be changed.');
     }
     return work(db);
   });
@@ -76,9 +76,11 @@ export async function getResults(electionId: number): Promise<Results> {
   const tallies = await rows<{ positionId: number; candidateId: number | null; choice: string; votes: number }>(
     `SELECT t.position_id AS "positionId", t.candidate_id AS "candidateId", t.choice, t.votes
      FROM tallies t JOIN positions p ON p.id = t.position_id WHERE p.election_id = $1`, [electionId]);
-  const [{ total: codesReissued }] = await rows<{ total: number }>(
-    `SELECT COUNT(*)::int AS total FROM audit_log a JOIN elections e ON e.id = a.election_id
-     WHERE e.id = $1 AND a.action = 'Code reissued' AND a.created_at >= e.locked_at`, [electionId]);
+  const [afterLock] = await rows<{ codesReissued: number; membersAdded: number }>(
+    `SELECT COUNT(*) FILTER (WHERE a.action = 'Code reissued')::int AS "codesReissued",
+       COUNT(*) FILTER (WHERE a.action = 'Member added')::int AS "membersAdded"
+     FROM audit_log a JOIN elections e ON e.id = a.election_id
+     WHERE e.id = $1 AND a.created_at >= e.locked_at`, [electionId]);
 
   const positions = (await getPositions(electionId)).map((p): PositionResult => {
     const own = tallies.filter((t) => t.positionId === p.id);
@@ -93,7 +95,7 @@ export async function getResults(electionId: number): Promise<Results> {
     return { id: p.id, title: p.title, candidates, against, abstained: count('abstain', null), ...decide(candidates, against) };
   });
 
-  return { voters: election.voters, voted: election.voted, codesReissued, positions };
+  return { voters: election.voters, voted: election.voted, ...afterLock, positions };
 }
 
 export const audit = (admin: string, electionId: number | null, action: string, detail = '', db?: Db) =>

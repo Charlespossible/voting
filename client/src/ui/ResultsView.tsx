@@ -21,11 +21,12 @@ function Bar({ votes, of, strong }: { votes: number; of: number; strong: boolean
 }
 
 export function ResultsView({ results }: { results: Results }) {
-  const { voted, voters, codesReissued } = results;
+  const { voted, voters, codesReissued, membersAdded } = results;
   return (
     <div className="space-y-6">
       <p>
         {voted} of {people(voters)} voted{voters > 0 && ` (${Math.round((voted / voters) * 100)}%)`}.
+        {membersAdded > 0 && ` ${people(membersAdded, 'member was', 'members were')} added after the ballot was locked.`}
         {codesReissued > 0 && ` ${people(codesReissued, 'voting code was', 'voting codes were')} replaced after the ballot was locked.`}
       </p>
       {results.positions.map((p) => (

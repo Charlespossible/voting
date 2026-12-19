@@ -136,7 +136,6 @@ test('the ballot locks, and unlocks only before voting opens', async () => {
     ['DELETE', `${x.e}/positions/${x.president.id}`],
     ['PUT', `${x.e}/candidates/${x.ada.id}`, { name: 'Changed' }],
     ['DELETE', `${x.e}/candidates/${x.ada.id}`],
-    ['POST', `${x.e}/voters`, { members: [{ name: 'Extra' }] }],
     ['DELETE', `${x.e}/voters/${x.detail.voterList[0].id}`],
     ['DELETE', x.e],
   ];
@@ -232,4 +231,36 @@ test('every admin can create, see, send and replace codes', async () => {
   assert.equal((await stored())[0].c, null, 'erased after voting');
   assert.equal((await member()).code, null);
   assert.equal((await ok('POST', '/vote/open', { code })).hasVoted, true, 'the link still opens the results later');
+});
+
+test('members can join while voting is open, without disturbing votes or codes', async () => {
+  const x = await makeElection(['Ada Voter', 'Ben Voter', 'Cy Voter']);
+  await ok('POST', `${x.e}/lock`);
+  await ok('POST', '/vote/cast', { code: x.codes[0], choices: x.ballot(x.ada, 'for') });
+  const before = (await ok('GET', x.e)).voterList;
+  const totals = () => db.rows('SELECT id, votes FROM tallies WHERE position_id IN ($1, $2) ORDER BY id', [x.president.id, x.secretary.id]);
+  const tallies = await totals();
+
+  // Added at the same moment as another member votes.
+  const [added] = await Promise.all([
+    ok('POST', `${x.e}/voters`, { members: [{ name: 'Late One' }, { name: 'Late Two' }, { name: 'ben voter' }] }),
+    ok('POST', '/vote/cast', { code: x.codes[1], choices: x.ballot(x.ada, 'for') }),
+  ]);
+  assert.deepEqual(added, { added: 2, skipped: 1 });
+  const after = (await ok('GET', x.e)).voterList;
+  assert.deepEqual(after.find((v: any) => v.name === 'Cy Voter'), before.find((v: any) => v.name === 'Cy Voter'));
+  assert.equal((await totals()).length, tallies.length);
+
+  const late = after.find((v: any) => v.name === 'Late One');
+  await ok('POST', '/vote/cast', { code: late.code, choices: x.ballot(x.bola, 'against') });
+  assert.equal((await call('POST', '/vote/cast', { code: late.code, choices: x.ballot(x.bola, 'against') })).status, 409);
+  assert.equal((await call('DELETE', `${x.e}/voters/${late.id}`)).status, 409, 'nobody can be removed mid-vote');
+
+  await ok('POST', `${x.e}/close`);
+  assert.equal((await call('POST', `${x.e}/voters`, { members: [{ name: 'Too Late' }] })).status, 409);
+  const r = await ok('GET', `${x.e}/results`);
+  assert.deepEqual([r.voters, r.voted, r.membersAdded, r.codesReissued], [5, 3, 2, 0]);
+  assert.deepEqual(r.positions[0].candidates.map((c: any) => c.votes), [2, 1]);
+  const log = (await ok('GET', `${x.e}/audit`)).filter((a: any) => a.action === 'Member added').map((a: any) => a.detail);
+  assert.deepEqual(log.sort(), ['Late One', 'Late Two']);
 });

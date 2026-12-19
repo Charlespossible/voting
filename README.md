@@ -34,6 +34,7 @@ Run `npm run admin -- <username>` again to reset a password. `npm test` runs the
 2. Paste in the members, one per line: `Amina Bello, 0803 000 0000`.
 3. Create codes and send the links. Every admin sees the same codes and who has sent each one, until the member votes or voting closes. If you download the CSV, delete it afterwards: anyone holding it can vote for the people in it.
 4. Lock the ballot. Voting opens and closes by itself at the times you set.
+5. To add someone late, use **Add members** on the Members tab at any time before voting closes. They get a code straight away. Members cannot be removed once voting opens.
 
 Create the real codes on the live site, because links use the address you are visiting.
 
@@ -73,7 +74,7 @@ Do not change `APP_SECRET` once codes are out. It would invalidate all of them.
 - **Checked totals.** Results are only shown if the votes for every position add up to the number of people who voted.
 - **Hidden results.** The server refuses to count until voting closes, for the admin too.
 - **Codes are stored encrypted.** Reading one needs both the database and `APP_SECRET`, or an admin login. It is erased once the member votes.
-- **Locked ballot.** Positions, candidates and members cannot change once voting opens. Admin actions are listed under Activity.
+- **Locked ballot.** Positions and candidates cannot change once voting opens, and members can be added but not removed. The number added after locking is shown with the results. Admin actions are listed under Activity.
 
 ### What it cannot protect against
 

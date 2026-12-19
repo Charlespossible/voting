@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import type { AuditEntry, ElectionDetail, Voter } from '../shared/types';
+import type { AuditEntry, ElectionDetail, Phase, Voter } from '../shared/types';
 import { rows, run, transaction, type Db } from './db';
 import { audit, editDraft, getElection, getPositions, getResults, listElections, lockPhase } from './elections';
 import { AppError } from './errors';
@@ -140,11 +140,12 @@ adminRouter.post('/elections/:id/lock', async (req, res) => {
   res.json({});
 });
 
-const changePhase = (req: Request, allowed: string[], refusal: string, work: (db: Db, electionId: number) => Promise<unknown>) =>
+const changePhase = (req: Request, allowed: string[], refusal: string, work: (db: Db, electionId: number, phase: Phase) => Promise<unknown>) =>
   transaction(async (db) => {
     const electionId = id(req);
-    if (!allowed.includes(await lockPhase(db, electionId))) throw new AppError(409, refusal);
-    await work(db, electionId);
+    const phase = await lockPhase(db, electionId);
+    if (!allowed.includes(phase)) throw new AppError(409, refusal);
+    await work(db, electionId, phase);
   });
 
 adminRouter.post('/elections/:id/unlock', async (req, res) => {
@@ -249,10 +250,23 @@ adminRouter.post('/elections/:id/voters', async (req, res) => {
       phone: z.string().trim().regex(/^\d{0,15}$/, 'Phone numbers can only contain digits.').default(''),
     })).min(1, 'Add at least one name.').max(1000),
   }).parse(req.body);
-  // Skips anyone already on the list with the same name and phone.
-  const added = await editDraft(id(req), (db) =>
-    run('INSERT INTO voters (election_id, name, phone) SELECT $1, * FROM unnest($2::text[], $3::text[]) ON CONFLICT DO NOTHING',
-      [id(req), members.map((m) => m.name), members.map((m) => m.phone)], db));
+  let added = 0;
+  await changePhase(req, ['draft', 'scheduled', 'open'], 'Voting has closed, so nobody can be added.', async (db, electionId, phase) => {
+    // Once the ballot is locked, new members get their codes straight away.
+    const codes = members.map(() => (phase === 'draft' ? null : createCode()));
+    // Skips anyone already on the list with the same name and phone.
+    const inserted = await rows<{ name: string }>(
+      `INSERT INTO voters (election_id, name, phone, code_hash, code_encrypted)
+       SELECT $1, * FROM unnest($2::text[], $3::text[], $4::text[], $5::text[]) ON CONFLICT DO NOTHING RETURNING name`,
+      [electionId, members.map((m) => m.name), members.map((m) => m.phone),
+        codes.map((c) => c && hashCode(c)), codes.map((c) => c && encryptCode(c))], db);
+    added = inserted.length;
+    if (phase !== 'draft') {
+      // One entry per person, because late additions are counted in the results.
+      await run("INSERT INTO audit_log (admin, election_id, action, detail) SELECT $1, $2, 'Member added', name FROM unnest($3::text[]) AS n (name)",
+        [adminName(res), electionId, inserted.map((v) => v.name)], db);
+    }
+  });
   res.status(201).json({ added, skipped: members.length - added });
 });
 

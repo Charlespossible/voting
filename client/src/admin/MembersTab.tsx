@@ -34,7 +34,7 @@ export function MembersTab({ election, path, reload }: { election: ElectionDetai
 
   return (
     <div className="space-y-6">
-      {draft && <AddMembers path={path} reload={reload} />}
+      {election.phase !== 'closed' && <AddMembers election={election} path={path} reload={reload} />}
       <ErrorNote>{error}</ErrorNote>
 
       {withoutCodes > 0 && (
@@ -96,29 +96,48 @@ export function MembersTab({ election, path, reload }: { election: ElectionDetai
   );
 }
 
-function AddMembers({ path, reload }: { path: string; reload: () => Promise<void> }) {
+function AddMembers({ election, path, reload }: { election: ElectionDetail; path: string; reload: () => Promise<void> }) {
+  const draft = election.phase === 'draft';
   const [text, setText] = useState('');
   const [note, setNote] = useState('');
   const { busy, error, act } = useAction();
   const members = parseMembers(text);
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    void act(async () => {
-      const { added, skipped } = await api<{ added: number; skipped: number }>('POST', `${path}/voters`, { members });
-      setNote(`Added ${people(added)}.${skipped ? ` Skipped ${skipped} already on the list.` : ''}`);
-      setText('');
-      await reload();
-    });
+  // The server skips exact repeats. A different phone number would get through
+  // as a second person, and so a second vote, so point it out.
+  const listed = members.filter((m) => election.voterList.some((v) => v.name.toLowerCase() === m.name.toLowerCase() && v.phone !== m.phone));
+
+  const add = async () => {
+    const { added, skipped } = await api<{ added: number; skipped: number }>('POST', `${path}/voters`, { members });
+    setNote(`Added ${people(added)}.${skipped ? ` Skipped ${skipped} already on the list.` : ''}${!draft && added ? ' Their codes are ready to send below.' : ''}`);
+    setText('');
+    await reload();
   };
+  const warning = listed.length > 0 && (
+    <p className="border-l-4 border-danger bg-white px-3 py-2 text-text">
+      <strong>Already on the list: {listed.map((m) => m.name).join(', ')}.</strong> Only add {listed.length === 1 ? 'this name' : 'these names'} again if it is a different person, because they will get another vote.
+    </p>
+  );
+  const label = members.length ? `Add ${people(members.length)}` : 'Add members';
+
   return (
-    <form onSubmit={submit} className="space-y-3">
+    <form onSubmit={(e: FormEvent) => { e.preventDefault(); if (draft) void act(add); }} className="space-y-3">
       <Field label="Add members" hint="One per line. A phone number is optional, and opens the right WhatsApp chat when you send the link.">
-        <textarea className="input" rows={5} value={text} onChange={(e) => { setText(e.target.value); setNote(''); }}
+        <textarea className="input" rows={draft ? 5 : 3} value={text} onChange={(e) => { setText(e.target.value); setNote(''); }}
           placeholder={'Amina Bello, 0803 000 0000\nTunde Okafor'} />
       </Field>
+      {warning}
       <ErrorNote>{error}</ErrorNote>
-      <div className="flex items-center gap-4">
-        <button className="btn-main" disabled={busy || !members.length}>{members.length ? `Add ${people(members.length)}` : 'Add members'}</button>
+      <div className="flex flex-wrap items-center gap-4">
+        {draft || !members.length
+          ? <button className="btn-main" disabled={busy || !members.length}>{label}</button>
+          : (
+            <ConfirmButton label={label} title={`${label} to this election?`} className="btn-main" action={add}>
+              <p className="font-semibold text-text">{members.map((m) => m.name).join(', ')}</p>
+              <p className="my-3">They get a voting code straight away and cannot be removed while the ballot is locked. Votes already cast and codes already sent are not affected.</p>
+              <p className="mb-3">Each name is recorded under Activity, and the number added is shown with the results.</p>
+              {warning}
+            </ConfirmButton>
+          )}
         <p role="status" className="text-muted">{note}</p>
       </div>
     </form>

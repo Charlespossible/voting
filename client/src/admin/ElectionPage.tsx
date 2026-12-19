@@ -72,7 +72,7 @@ function PhasePanel({ election: e, post, reload, path }: {
         {e.phase === 'draft' && (todo.length
           ? <ul className="mt-1 list-disc pl-5 text-muted">{todo.map((t) => <li key={String(t)}>{t}</li>)}</ul>
           : <p className="text-muted">Everything is ready. Lock the ballot when you are sure it is right.</p>)}
-        {e.phase === 'scheduled' && <p className="text-muted">The ballot and member list are locked. Voting opens by itself.</p>}
+        {e.phase === 'scheduled' && <p className="text-muted">The ballot is locked. Voting opens by itself.</p>}
         {(e.phase === 'open' || e.phase === 'closed') && <p className="text-2xl font-bold tabular-nums">{e.voted} of {e.voters} voted</p>}
       </div>
       <div className="flex flex-wrap gap-2">
@@ -85,8 +85,8 @@ function PhasePanel({ election: e, post, reload, path }: {
           {!todo.length && (
             <ConfirmButton label={opensNow ? 'Lock ballot and open voting' : 'Lock ballot'} title="Lock the ballot?" className="btn-main" action={() => post('lock')}>
               {opensNow
-                ? 'Voting opens straight away. Positions, candidates and members cannot be changed after this.'
-                : `Positions, candidates and members cannot be changed while locked. You can unlock until voting opens, ${formatTime(e.opensAt)}.`}
+                ? 'Voting opens straight away. After this, positions and candidates cannot be changed. You can still add members, but not remove them.'
+                : `While locked, you can add members but change nothing else. You can unlock until voting opens, ${formatTime(e.opensAt)}.`}
             </ConfirmButton>
           )}
         </>}
